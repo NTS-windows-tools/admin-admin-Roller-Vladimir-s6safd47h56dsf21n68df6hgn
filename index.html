@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin: Zadání nové objednávky</title>
+    <style>
+        :root {
+            --primary: #007bff;
+            --success: #28a745;
+            --danger: #dc3545;
+            --warning: #ffc107;
+            --secondary: #6c757d;
+            --bg: #f8f9fa;
+            --text: #333;
+        }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: var(--bg); color: var(--text); margin: 0; padding: 20px; box-sizing: border-box; }
+        .container { max-width: 800px; margin: 0 auto; background: #fff; padding: 20px; border-radius: 10px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+        h1, h2, h3 { text-align: center; }
+        hr { border: 0; border-top: 1px solid #dee2e6; margin: 20px 0; }
+        .note-section { text-align: center; margin-bottom: 20px; }
+        button { padding: 10px 20px; border: none; border-radius: 5px; cursor: pointer; font-size: 16px; font-weight: bold; transition: 0.2s; }
+        button:hover { opacity: 0.8; }
+        .btn-primary { background-color: var(--primary); color: white; }
+        .btn-success { background-color: var(--success); color: white; }
+        .btn-danger { background-color: var(--danger); color: white; }
+        .btn-secondary { background-color: var(--secondary); color: white; }
+        .btn-large { width: 100%; padding: 15px; font-size: 18px; margin-bottom: 20px; }
+        
+        /* Form Styles */
+        .form-group { margin-bottom: 15px; }
+        label { display: block; font-weight: bold; margin-bottom: 5px; }
+        input[type="text"], input[type="number"], input[type="datetime-local"], select, textarea { width: 100%; padding: 10px; border: 1px solid #ced4da; border-radius: 5px; box-sizing: border-box; font-family: inherit; }
+        textarea { resize: vertical; min-height: 80px; }
+        .input-group { display: flex; align-items: center; }
+        .input-group input { flex: 1; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+        .input-group .addon { padding: 10px; background: #e9ecef; border: 1px solid #ced4da; border-left: none; border-top-right-radius: 5px; border-bottom-right-radius: 5px; }
+        .hidden { display: none !important; }
+
+        /* Modal Styles */
+        .modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); display: flex; justify-content: center; align-items: center; z-index: 1000; }
+        .modal { background: white; padding: 20px; border-radius: 10px; width: 90%; max-width: 400px; text-align: center; box-shadow: 0 5px 15px rgba(0,0,0,0.3); }
+        .modal textarea { width: 100%; margin-bottom: 10px; }
+        .modal-actions { display: flex; justify-content: space-between; gap: 10px; margin-top: 15px; }
+        .modal-actions button { flex: 1; }
+        .error-text { color: var(--danger); font-weight: bold; margin-top: 5px; display: block; }
+        .help-text { font-size: 12px; color: var(--secondary); margin-top: 5px; display: block; }
+
+        /* Order Cards */
+        .order-card { background: #f8f9fa; border: 1px solid #dee2e6; border-radius: 8px; margin-bottom: 10px; overflow: hidden; }
+        .order-header { padding: 15px; cursor: pointer; display: flex; justify-content: space-between; align-items: center; background: #e9ecef; font-weight: bold; }
+        .order-header:hover { background: #dde2e6; }
+        .order-body { padding: 15px; display: none; }
+        .order-body.active { display: block; }
+        .meta-text { font-size: 0.85em; margin-top: 5px; }
+        .meta-green { color: var(--success); }
+        .meta-orange { color: #fd7e14; }
+	.meta-blue { color: var(--primary); }
+        .state-item { margin: 5px 0; color: var(--secondary); }
+        .state-item.completed { color: #000; font-weight: bold; }
+        
+        @media (max-width: 600px) {
+            .modal-actions { flex-direction: column; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container" id="mainView">
+    <h1>Admin: Zadání nové objednávky</h1>
+    <hr>
+    <div class="note-section">
+        <p>Zde je poznámka pro kurýra: <strong id="kuryrNoteDisplay">Načítání...</strong></p>
+        <button class="btn-primary" onclick="openNoteModal()">Editovat</button>
+    </div>
+    <hr>
+    <button class="btn-primary btn-large" onclick="showOrderForm()">+ Zadat novou objednávku</button>
+    <hr>
+    
+    <h3>Aktivní objednávky:</h3>
+    <div id="activeOrdersList"></div>
+    
+    <hr>
+    <h3>Archivní objednávky:</h3>
+    <div id="archivedOrdersList"></div>
+</div>
+
+<div class="container hidden" id="formView">
+    <h1 id="formTitle">Zadání nové objednávky</h1>
+    <p>Stačí vyplnit tento formulář:</p>
+    
+    <div class="form-group">
+        <label>Název (výstižný):</label>
+        <input type="text" id="f_nazev">
+    </div>
+    <div class="form-group">
+        <label>Obsah objednávky a poznámky:</label>
+        <textarea id="f_obsah"></textarea>
+    </div>
+    <div class="form-group">
+        <label>Čas do doručení:</label>
+        <input type="datetime-local" id="f_cas">
+    </div>
+    <div class="form-group">
+        <label>Způsob doručení:</label>
+        <select id="f_zpusob" onchange="handleZpusobChange()">
+            <option value="">-- Vyberte --</option>
+            <option value="Express Kurýr osobně do kanceláře - Alena">Express Kurýr osobně do kanceláře - Alena</option>
+            <option value="Kurýr CZ na adresu (max 100 Kč)">Kurýr CZ na adresu (max 100 Kč)</option>
+            <option value="Kurýr CZ na výdejní místo (max 100 Kč)">Kurýr CZ na výdejní místo (max 100 Kč)</option>
+            <option value="Kurýr přes více uzlů (Alena -> Adam do kanceláře)">Kurýr přes více uzlů (Alena -> Adam do kanceláře)</option>
+        </select>
+    </div>
+
+    <div id="dynamicForm" class="hidden">
+        <div class="form-group">
+            <label>Požadovaný zdroj produktu:</label>
+            <select id="f_zdroj" onchange="handleZdrojChange()">
+                <option value="">-- Vyberte --</option>
+                <option value="Datart">Datart</option>
+                <option value="Jiné">Jiné</option>
+            </select>
+            <span class="help-text">Zdroj produktu se může lišit, tohle je jen doporučení.</span>
+        </div>
+        
+        <div class="form-group">
+            <label>Očekávaná maximální cena:</label>
+            <div class="input-group">
+                <input type="number" id="f_max_cena" oninput="this.value = this.value.replace(/[^0-9]/g, '')">
+                <span class="addon">Kč</span>
+            </div>
+        </div>
+
+        <div class="form-group hidden" id="fg_cena_kuryra">
+            <label>Cena kurýra Express:</label>
+            <div class="input-group">
+                <input type="number" id="f_cena_kuryra" oninput="this.value = this.value.replace(/[^0-9]/g, '')">
+                <span class="addon">Kč</span>
+            </div>
+        </div>
+
+        <div class="form-group hidden" id="fg_dorucovaci_udaje">
+            <label>Doručovací údaje / výdejní místo, kurýrní firma:</label>
+            <textarea id="f_dorucovaci_udaje"></textarea>
+        </div>
+    </div>
+
+    <hr>
+    <div class="modal-actions">
+        <button class="btn-secondary" onclick="attemptBack()">Zpět</button>
+        <button class="btn-success" onclick="saveOrder()">Uložit</button>
+    </div>
+</div>
+
+<div class="modal-overlay hidden" id="noteModal">
+    <div class="modal">
+        <h3>Zadat poznámku pro kurýra (Alena)</h3>
+        <textarea id="noteInput" rows="4"></textarea>
+        <span class="error-text hidden" id="noteError">Pole nesmí zůstat prázdné!</span>
+        <div class="modal-actions">
+            <button class="btn-secondary" onclick="closeModal('noteModal')">Zpět</button>
+            <button class="btn-success" onclick="saveNote()">Potvrdit</button>
+        </div>
+    </div>
+</div>
+
+<div class="modal-overlay hidden" id="sourceModal">
+    <div class="modal">
+        <h3>Zadat konkrétní zdroj produktu:</h3>
+        <input type="text" id="sourceInput">
+        <div class="modal-actions">
+            <button class="btn-secondary" onclick="cancelSource()">Zpět</button>
+            <button class="btn-success hidden" id="sourceConfirmBtn" onclick="confirmSource()">Potvrdit</button>
+        </div>
+    </div>
+</div>
+
+<div class="modal-overlay hidden" id="alertModal">
+    <div class="modal">
+        <h3 style="color:var(--danger)">⚠️ Upozornění</h3>
+        <p id="alertText">Musí být vyplněna všechna pole!</p>
+        <div class="modal-actions">
+            <button class="btn-primary" onclick="closeModal('alertModal')">Rozumím</button>
+        </div>
+    </div>
+</div>
+
+<div class="modal-overlay hidden" id="confirmBackModal">
+    <div class="modal">
+        <h3 style="color:var(--danger)">⚠️ Pozor!</h3>
+        <p>Pokračováním se ztratí data z formuláře! Opravdu pokračovat pryč?</p>
+        <div class="modal-actions" style="flex-direction: column">
+            <button class="btn-success" onclick="closeModal('confirmBackModal')">Zrušit a zůstat ve formuláři</button>
+            <button class="btn-danger" onclick="leaveForm()">Pokračovat a opustit formulář</button>
+        </div>
+    </div>
+</div>
+
+<script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
+    import { getDatabase, ref, set, push, onValue, update } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-database.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyCV_IgmkVNrhSTH4UDq_qn2XaWKrD-dYxM",
+      authDomain: "objednavky-81b1e.firebaseapp.com",
+      databaseURL: "https://objednavky-81b1e-default-rtdb.europe-west1.firebasedatabase.app",
+      projectId: "objednavky-81b1e",
+      storageBucket: "objednavky-81b1e.firebasestorage.app",
+      messagingSenderId: "847014713612",
+      appId: "1:847014713612:web:4e20271bfac4bacbd71129"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
+
+    // Global variables
+    let currentNote = "";
+    let editingOrderId = null;
+    const STATE_LABELS = [
+        "Objednáno v obchodě / v e-shopu",
+        "Platba: checkit",
+        "Na cestě",
+        "Už je skoro u Vás! Právě je na cestě k Vám.",
+        "Přijata transakce",
+        "Doručeno"
+    ];
+
+    // Note Logic
+    onValue(ref(db, 'poznamka_pro_kuryra'), (snapshot) => {
+        currentNote = snapshot.val() || "Nevyplněno";
+        document.getElementById('kuryrNoteDisplay').innerText = currentNote;
+    });
+
+    window.openNoteModal = () => {
+        document.getElementById('noteInput').value = currentNote !== "Nevyplněno" ? currentNote : "";
+        document.getElementById('noteError').classList.add('hidden');
+        document.getElementById('noteModal').classList.remove('hidden');
+    }
+
+    window.saveNote = () => {
+        const val = document.getElementById('noteInput').value.trim();
+        if(!val) {
+            document.getElementById('noteError').classList.remove('hidden');
+            return;
+        }
+        set(ref(db, 'poznamka_pro_kuryra'), val);
+        closeModal('noteModal');
+    }
+
+    // Modal Helpers
+    window.closeModal = (id) => document.getElementById(id).classList.add('hidden');
+    window.showAlert = (text) => { document.getElementById('alertText').innerText = text; document.getElementById('alertModal').classList.remove('hidden'); }
+
+    // Form Navigation
+    window.showOrderForm = (orderId = null, orderData = null) => {
+        editingOrderId = orderId;
+        document.getElementById('mainView').classList.add('hidden');
+        document.getElementById('formView').classList.remove('hidden');
+        
+        // Reset form
+        document.querySelectorAll('#formView input, #formView textarea, #formView select').forEach(el => el.value = '');
+        document.getElementById('dynamicForm').classList.add('hidden');
+        
+        if(orderData) {
+            document.getElementById('formTitle').innerText = "Editace objednávky";
+            document.getElementById('f_nazev').value = orderData.nazev;
+            document.getElementById('f_obsah').value = orderData.obsah;
+            document.getElementById('f_cas').value = orderData.cas_doruceni;
+            document.getElementById('f_zpusob').value = orderData.zpusob_doruceni;
+            handleZpusobChange();
+            
+            // Handle custom source
+            if(orderData.zdroj !== "Datart") {
+                let opt = document.createElement('option');
+                opt.value = orderData.zdroj;
+                opt.innerHTML = orderData.zdroj;
+                document.getElementById('f_zdroj').appendChild(opt);
+            }
+            document.getElementById('f_zdroj').value = orderData.zdroj;
+            document.getElementById('f_max_cena').value = orderData.max_cena;
+            if(orderData.cena_kuryra) document.getElementById('f_cena_kuryra').value = orderData.cena_kuryra;
+            if(orderData.dorucovaci_udaje) document.getElementById('f_dorucovaci_udaje').value = orderData.dorucovaci_udaje;
+        } else {
+            document.getElementById('formTitle').innerText = "Zadání nové objednávky";
+        }
+    }
+
+    window.attemptBack = () => document.getElementById('confirmBackModal').classList.remove('hidden');
+    window.leaveForm = () => {
+        closeModal('confirmBackModal');
+        document.getElementById('formView').classList.add('hidden');
+        document.getElementById('mainView').classList.remove('hidden');
+    }
+
+    // Dynamic Form Logic
+    window.handleZpusobChange = () => {
+        const val = document.getElementById('f_zpusob').value;
+        const dyn = document.getElementById('dynamicForm');
+        const kuryr = document.getElementById('fg_cena_kuryra');
+        const udaje = document.getElementById('fg_dorucovaci_udaje');
+
+        if(!val) { dyn.classList.add('hidden'); return; }
+        dyn.classList.remove('hidden');
+
+        if(val.includes("osobně") || val.includes("více uzlů")) {
+            kuryr.classList.remove('hidden'); udaje.classList.add('hidden');
+        } else {
+            kuryr.classList.add('hidden'); udaje.classList.remove('hidden');
+        }
+    }
+
+    // Custom Source Logic
+    const sourceInput = document.getElementById('sourceInput');
+    const sourceConfirmBtn = document.getElementById('sourceConfirmBtn');
+    
+    sourceInput.addEventListener('input', () => {
+        if(sourceInput.value.trim().length > 0) sourceConfirmBtn.classList.remove('hidden');
+        else sourceConfirmBtn.classList.add('hidden');
+    });
+
+    window.handleZdrojChange = () => {
+        if(document.getElementById('f_zdroj').value === "Jiné") {
+            sourceInput.value = "";
+            sourceConfirmBtn.classList.add('hidden');
+            document.getElementById('sourceModal').classList.remove('hidden');
+        }
+    }
+
+    window.cancelSource = () => {
+        document.getElementById('f_zdroj').value = "";
+        closeModal('sourceModal');
+    }
+
+    window.confirmSource = () => {
+        const val = sourceInput.value.trim();
+        let select = document.getElementById('f_zdroj');
+        let opt = document.createElement('option');
+        opt.value = val; opt.innerHTML = val;
+        select.appendChild(opt);
+        select.value = val;
+        closeModal('sourceModal');
+    }
+
+    // Save Order
+    window.saveOrder = () => {
+        const zpusob = document.getElementById('f_zpusob').value;
+        const orderData = {
+            nazev: document.getElementById('f_nazev').value.trim(),
+            obsah: document.getElementById('f_obsah').value.trim(),
+            cas_doruceni: document.getElementById('f_cas').value,
+            zpusob_doruceni: zpusob,
+            zdroj: document.getElementById('f_zdroj').value,
+            max_cena: document.getElementById('f_max_cena').value.trim(),
+        };
+
+        if(!orderData.nazev || !orderData.obsah || !orderData.cas_doruceni || !orderData.zpusob_doruceni || !orderData.zdroj || !orderData.max_cena) {
+            return showAlert("Musí být vyplněna všechna pole!");
+        }
+
+        if(zpusob.includes("osobně") || zpusob.includes("více uzlů")) {
+            orderData.cena_kuryra = document.getElementById('f_cena_kuryra').value.trim();
+            if(!orderData.cena_kuryra) return showAlert("Musí být vyplněna všechna pole!");
+        } else {
+            orderData.dorucovaci_udaje = document.getElementById('f_dorucovaci_udaje').value.trim();
+            if(!orderData.dorucovaci_udaje) return showAlert("Musí být vyplněna všechna pole!");
+        }
+
+        const now = Date.now();
+
+        if(editingOrderId) {
+            // Update
+            const updates = {};
+            // fetch existing to preserve created time and history
+            onValue(ref(db, 'objednavky/' + editingOrderId), (snap) => {
+                const existing = snap.val();
+                orderData.vytvoreno = existing.vytvoreno;
+                orderData.isArchived = existing.isArchived || false;
+                orderData.stavy = existing.stavy || {};
+                orderData.stavy_casy = existing.stavy_casy || {};
+                orderData.upravy = existing.upravy || [];
+                orderData.upravy.push(now);
+                
+                set(ref(db, 'objednavky/' + editingOrderId), orderData).then(() => {
+                    leaveForm();
+                });
+            }, {onlyOnce: true});
+
+        } else {
+            // Create
+            orderData.vytvoreno = now;
+            orderData.isArchived = false;
+            orderData.upravy = [];
+            orderData.stavy = {};
+            orderData.stavy_casy = {};
+            push(ref(db, 'objednavky'), orderData).then(() => {
+                leaveForm();
+            });
+        }
+    }
+
+    // Display Orders
+    const formatDate = (ts) => {
+        const d = new Date(ts);
+        return `${d.getDate()}.${d.getMonth()+1}.${d.getFullYear()} ${d.getHours().toString().padStart(2,'0')}:${d.getMinutes().toString().padStart(2,'0')}`;
+    };
+
+    window.toggleOrder = (headerEl) => {
+        headerEl.nextElementSibling.classList.toggle('active');
+        const arrow = headerEl.querySelector('.arrow');
+        arrow.innerText = arrow.innerText === '▼' ? '▲' : '▼';
+    }
+
+    onValue(ref(db, 'objednavky'), (snapshot) => {
+        const activeContainer = document.getElementById('activeOrdersList');
+        const archivedContainer = document.getElementById('archivedOrdersList');
+        activeContainer.innerHTML = ''; archivedContainer.innerHTML = '';
+
+        if(!snapshot.exists()) return;
+
+        let activeOrders = [];
+        let archivedOrders = [];
+
+        snapshot.forEach(child => {
+            const val = child.val();
+            val.id = child.key;
+            if(val.isArchived) archivedOrders.push(val);
+            else activeOrders.push(val);
+        });
+
+        // Sorting
+        activeOrders.sort((a, b) => b.vytvoreno - a.vytvoreno);
+        archivedOrders.sort((a, b) => b.doruceno_cas - a.doruceno_cas);
+
+        const renderOrder = (order) => {
+            let html = `
+                <div class="order-card">
+			<div class="order-header" onclick="toggleOrder(this)">
+                        <div>
+                            ${order.nazev}
+                            <div class="meta-text meta-green">Vytvořeno: ${formatDate(order.vytvoreno)}</div>
+                            ${order.isArchived ? `<div class="meta-text meta-orange">Doručeno: ${formatDate(order.doruceno_cas)}</div>` : ''}
+                            ${(order.upravy && Array.isArray(order.upravy)) ? order.upravy.map(u => `<div class="meta-text meta-blue">Úprava: ${formatDate(u)}</div>`).join('') : ''}
+                        </div>
+                        <span class="arrow">▼</span>
+                    </div>
+                    <div class="order-body">
+                        <p><strong>Obsah:</strong> <br>${order.obsah.replace(/\n/g, '<br>')}</p>
+                        <p><strong>Čas do doručení:</strong> ${formatDate(order.cas_doruceni)}</p>
+                        <p><strong>Způsob:</strong> ${order.zpusob_doruceni}</p>
+                        <p><strong>Zdroj:</strong> ${order.zdroj}</p>
+                        <p><strong>Max. cena:</strong> ${order.max_cena} Kč</p>
+                        ${order.cena_kuryra ? `<p><strong>Cena kurýra:</strong> ${order.cena_kuryra} Kč</p>` : ''}
+                        ${order.dorucovaci_udaje ? `<p><strong>Doručovací údaje:</strong> <br>${order.dorucovaci_udaje.replace(/\n/g, '<br>')}</p>` : ''}
+                        
+                        <hr>
+                        <h4>Průběh:</h4>
+            `;
+            
+            STATE_LABELS.forEach((label, idx) => {
+                const isChecked = order.stavy && order.stavy[idx];
+                const time = (order.stavy_casy && order.stavy_casy[idx]) ? ` (${formatDate(order.stavy_casy[idx])})` : '';
+                html += `<div class="state-item ${isChecked ? 'completed' : ''}">${isChecked ? '✅ ' : '⬜ '}${label}${time}</div>`;
+            });
+
+            if(!order.isArchived) {
+                // Attach object as stringified JSON to use in onclick
+                const safeData = JSON.stringify(order).replace(/'/g, "&apos;").replace(/"/g, "&quot;");
+                html += `<hr><button class="btn-primary" onclick="showOrderForm('${order.id}', JSON.parse('${safeData}'))">Editovat</button>`;
+            }
+
+            html += `</div></div>`;
+            return html;
+        };
+
+        activeOrders.forEach(o => activeContainer.innerHTML += renderOrder(o));
+        archivedOrders.forEach(o => archivedContainer.innerHTML += renderOrder(o));
+    });
+
+</script>
+</body>
+</html>
